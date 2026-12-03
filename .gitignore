@@ -1,1 +1,42 @@
+# Python virtual environments and bytecode
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
 
+# Raw and processed dataset files (keep directory placeholders only)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+*.csv
+*.xlsx
+*.xls
+*.zip
+*.parquet
+
+# Trained ML model artifacts
+models/*.joblib
+models/*.pkl
+
+# Local environment secrets and database dumps
+.env
+.env.local
+config/local_config.json
+*.sql.bak
+*.db
+*.sqlite
+
+# Runtime logs
+logs/
+*.log
+
+# IDE and Windows OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
