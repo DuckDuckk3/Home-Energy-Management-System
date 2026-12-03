@@ -44,8 +44,37 @@ Three public datasets are used for complementary simulation and forecasting task
 | **Energy Community & EV (15-min)** | Single representative prosumer profile (`Load`, `PV`, `BESS`, `EV1`, tariffs) for EMS scenario testing | 250-player community P2P aggregation, second vehicle (`EV2`), and 84 public `MOBIe` charging stations |
 
 ---
-
-## 4. Quickstart
+## 4. Project structure
+hems-digital-twin/
+├── README.md                          # Project overview, architecture, scope & quickstart (English)
+├── requirements.txt                   # Python dependencies (pandas, numpy, scikit-learn, paho-mqtt, fastapi, pyside6, mysql-connector-python)
+├── .gitignore                         # Ignore raw large datasets, __pycache__, .env, local MySQL dumps
+├── docs/
+│   ├── architecture.md                # 6-layer system architecture, MQTT topics, REST API specs
+│   ├── database_schema.md             # ERD and MySQL table/view/stored-procedure documentation
+│   └── data_scope_audit.md            # Filtering rules for Pecan Street, OPSD, and Energy Community datasets
+├── database/
+│   └── schema.sql                     # MySQL DDL scripts (devices, telemetry, forecasts, twin_state, discrepancy_logs)
+├── scripts/
+│   └── prepare_in_scope_data.py       # Data cleaning & scope-filtering pipeline for the 3 raw datasets
+├── src/
+│   ├── simulator/
+│   │   └── telemetry_publisher.py     # Simulates residential sensors/loads & publishes JSON over MQTT
+│   ├── backend/
+│   │   ├── main.py                    # FastAPI REST endpoints for Desktop GUI
+│   │   ├── mqtt_worker.py             # Subscribes to telemetry/ACK topics & validates payloads
+│   │   ├── digital_twin.py            # Desired vs. Reported state sync & stale/discrepancy detector
+│   │   └── ems_scheduler.py           # Rule-based / optimization load & BESS/EV dispatch engine
+│   ├── ml/
+│   │   ├── train_forecast.py          # Chronological Random Forest training & baseline comparison (MAE/RMSE)
+│   │   └── feature_engineering.py     # Lag features & cyclical time encodings
+│   └── desktop_app/
+│       └── app.py                     # PySide6 GUI for real-time monitoring, forecasts & closed-loop control
+└── tests/
+    ├── test_digital_twin.py           # Unit tests for state sync and timeout discrepancy detection
+    └── test_ems_balance.py            # Unit tests for household power balance constraints
+    
+## 5. Quickstart
 
 ```bash
 # 1. Clone repository and install dependencies
