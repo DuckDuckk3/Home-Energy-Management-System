@@ -1,94 +1,122 @@
-# HEMS Digital Twin: IoT-Enabled Home Energy Management System
+# HEMS Digital Twin: software-simulated home energy management system
 
-A software-simulated **Home Energy Management System (HEMS)** integrating **IoT messaging (MQTT)**, **Machine Learning load forecasting (Random Forest)**, **Digital Twin state synchronization**, and a **PySide6 desktop interface**.
+A software-simulated **Home Energy Management System (HEMS)** integrating **IoT messaging (MQTT)**, **Machine Learning load forecasting (Random Forest)**, **Digital Twin state synchronization**, **MySQL persistence**, and a **PySide6 desktop application**.
 
 Developed as Project I at the School of Electrical and Electronic Engineering, Hanoi University of Science and Technology (HUST).
 
 ---
 
-## 1. System Scope & Energy Components
+## Project overview
 
-This project models a **single residential household** operating in a software simulation environment (with a target low-voltage DC hardware prototype design based on **ESP32-WROOM-32**, **INA219** current/power sensors, and **relays**).
+This project models and evaluates a **single residential household** in a software simulation environment on Windows. Physical hardware integration (ESP32, INA219 current and power sensors, and relay modules) is deferred to a future graduation project; all device telemetry and control loops are validated through software-based device simulators driven by historical energy datasets.
 
-### Modeled Energy Components
-- **Utility Grid (`P_grid_buy`, `P_grid_sell`):** Bi-directional power exchange constrained by contracted import/export limits and time-of-use tariffs.
-- **Solar Photovoltaic (`P_pv`):** Local renewable generation (the sole renewable source within project scope).
-- **Battery Energy Storage System (`BESS`):** Bi-directional storage governed by capacity, max charge/discharge rates, round-trip efficiency, and State-of-Charge bounds (`SoC_min <= SoC <= SoC_max`).
-- **Electric Vehicle (`EV`):** Time-flexible residential charging load (and optional V2H discharge) constrained by home connection schedules.
-- **Household Loads (`P_load`):**
-  - *Non-controllable loads:* Refrigerator, freezer, baseline lighting.
-  - *Controllable / shiftable loads:* Washing machine, dishwasher, heat pump / HVAC, circulation pump, and relay-switched DC test loads.
+### Core capabilities
+1. **Telemetry ingestion and validation:** Publishes and subscribes to JSON energy messages (`voltage`, `current`, `power`, `device_state`) over an MQTT broker (Mosquitto) and validates schema and physical bounds before database persistence.
+2. **Time-series persistence:** Stores standardized measurements, forecasting outputs, Digital Twin states, and control discrepancy logs in MySQL.
+3. **Short-term load forecasting:** Trains a supervised `RandomForestRegressor` (`scikit-learn`) using lagged load values, rolling statistics, and calendar features with strict chronological splitting to prevent data leakage, benchmarked against a persistence baseline using `MAE` and `RMSE`.
+4. **Digital Twin state management:** Maintains `Telemetry State`, `Desired State`, and `Reported State` per modeled entity, checks data freshness, and logs discrepancies when simulated device feedback diverges from issued commands.
+5. **Energy management and desktop monitoring:** Evaluates power balance and dispatch scenarios (controllable loads, PV, BESS, and EV) and provides real-time visualization and closed-loop control via a PySide6 GUI.
 
 ---
 
-## 2. Core Functional Modules
+## Repository structure
 
-1. **Telemetry Ingestion (MQTT):** Publishes and receives JSON payloads (`voltage`, `current`, `power`, `device_state`) via Mosquitto MQTT Broker.
-2. **Data Validation & Persistence (MySQL):** Validates JSON schemas, rejects out-of-range physical values, standardizes sampling intervals (`kWh` to `kW`), and stores time-series records in MySQL.
-3. **Energy Monitoring (PySide6 GUI):** Visualizes real-time power flows, historical consumption, BESS `SoC`, and solar self-consumption metrics.
-4. **Digital Twin Synchronization:** Tracks `Telemetry State`, `Desired State`, and `Reported State` per device; flags stale telemetry timeouts and logs control discrepancies when hardware/simulator feedback diverges from commands.
-5. **Short-Term Load Forecasting & Dispatch:**
-   - Trains a **Random Forest Regressor** (`scikit-learn`) using lag and calendar features with strict chronological train/test splitting to prevent data leakage (evaluated via `MAE` and `RMSE` against a persistence baseline).
-   - Generates load-shifting and BESS/EV dispatch recommendations executed through a closed-loop confirmation workflow (`Command -> ACK -> Reported State`).
-
----
-
-## 3. Dataset Alignment & Scope Filtering
-
-Three public datasets are used for complementary simulation and forecasting tasks. Out-of-scope records (industrial buildings, public EV chargers, harmonic distortion metrics, multi-home community aggregation) are filtered out prior to ingestion:
-
-| Dataset | In-Scope Usage | Filtered Out-of-Scope Fields |
-| :--- | :--- | :--- |
-| **Pecan Street (1-min)** | Single-home `Real Power` (`Main Panel`, `Solar`, `HVAC`) for high-resolution load dynamics | `Total Harmonic Distortion`, `Phase Angle`, `Apparent Power`; synthetic voltage added for DC telemetry compatibility |
-| **OPSD Household Data (15/60-min)** | `residential1`–`residential6` appliance and PV/EV time series for ML forecasting | `industrial1`–`industrial3` and `public1`–`public2` commercial/school profiles; flagged `interpolated` gaps handled explicitly |
-| **Energy Community & EV (15-min)** | Single representative prosumer profile (`Load`, `PV`, `BESS`, `EV1`, tariffs) for EMS scenario testing | 250-player community P2P aggregation, second vehicle (`EV2`), and 84 public `MOBIe` charging stations |
-
----
-## 4. Project structure
+```text
 hems-digital-twin/
-├── README.md                          # Project overview, architecture, scope & quickstart (English)
-├── requirements.txt                   # Python dependencies (pandas, numpy, scikit-learn, paho-mqtt, fastapi, pyside6, mysql-connector-python)
-├── .gitignore                         # Ignore raw large datasets, __pycache__, .env, local MySQL dumps
-├── docs/
-│   ├── architecture.md                # 6-layer system architecture, MQTT topics, REST API specs
-│   ├── database_schema.md             # ERD and MySQL table/view/stored-procedure documentation
-│   └── data_scope_audit.md            # Filtering rules for Pecan Street, OPSD, and Energy Community datasets
+├── README.md                          # Project documentation, repository layout, and setup guide
+├── requirements.txt                   # Python dependencies
+├── .gitignore                         # Excludes raw datasets, virtual environments, logs, and secrets
+├── data/
+│   ├── raw/                           # Place original raw dataset files here (ignored by Git)
+│   └── processed/                     # Cleaned, scope-aligned CSV files generated by scripts
 ├── database/
-│   └── schema.sql                     # MySQL DDL scripts (devices, telemetry, forecasts, twin_state, discrepancy_logs)
+│   └── schema.sql                     # MySQL DDL for telemetry, forecasts, twin states, and event logs
+├── docs/
+│   ├── architecture.md                # Six-layer architecture, MQTT topics, and REST API contracts
+│   ├── database_schema.md             # ERD and MySQL table and index specifications
+│   └── data_scope_audit.md            # Filtering rules for Pecan Street, OPSD, and EC datasets
 ├── scripts/
-│   └── prepare_in_scope_data.py       # Data cleaning & scope-filtering pipeline for the 3 raw datasets
+│   ├── audit_datasets.py              # Automated metadata, sampling interval, and missing-value audit
+│   └── prepare_in_scope_data.py       # Extracts single-household in-scope records from raw datasets
 ├── src/
-│   ├── simulator/
-│   │   └── telemetry_publisher.py     # Simulates residential sensors/loads & publishes JSON over MQTT
 │   ├── backend/
-│   │   ├── main.py                    # FastAPI REST endpoints for Desktop GUI
-│   │   ├── mqtt_worker.py             # Subscribes to telemetry/ACK topics & validates payloads
-│   │   ├── digital_twin.py            # Desired vs. Reported state sync & stale/discrepancy detector
-│   │   └── ems_scheduler.py           # Rule-based / optimization load & BESS/EV dispatch engine
+│   │   ├── api_server.py              # REST API endpoints serving the PySide6 desktop client
+│   │   ├── db_manager.py              # MySQL connection handling, inserts, and time-range queries
+│   │   ├── mqtt_worker.py             # MQTT subscriber and publisher with payload validation
+│   │   └── ems_scheduler.py           # Rule-based load shifting and BESS/EV dispatch engine
+│   ├── core/
+│   │   └── digital_twin.py            # Telemetry, Desired, and Reported state sync and mismatch detector
 │   ├── ml/
-│   │   ├── train_forecast.py          # Chronological Random Forest training & baseline comparison (MAE/RMSE)
-│   │   └── feature_engineering.py     # Lag features & cyclical time encodings
-│   └── desktop_app/
-│       └── app.py                     # PySide6 GUI for real-time monitoring, forecasts & closed-loop control
+│   │   ├── feature_engineering.py     # Lag features, rolling windows, and cyclical time encodings
+│   │   └── train_forecast.py          # Chronological Random Forest training and MAE/RMSE evaluation
+│   ├── simulation/
+│   │   └── device_simulator.py        # Simulates residential telemetry and closed-loop command execution
+│   └── ui/
+│       └── main_window.py             # PySide6 desktop interface for monitoring, forecasting, and control
 └── tests/
-    ├── test_digital_twin.py           # Unit tests for state sync and timeout discrepancy detection
+    ├── test_digital_twin.py           # Unit tests for state synchronization, ACK handling, and stale data
     └── test_ems_balance.py            # Unit tests for household power balance constraints
-    
-## 5. Quickstart
+```
 
-```bash
-# 1. Clone repository and install dependencies
+---
+
+## System scope and energy components
+
+The simulation enforces instantaneous power balance for a single household:
+
+$$P_{\text{grid,import}}(t) + P_{\text{PV}}(t) + P_{\text{BESS,dis}}(t) + P_{\text{EV,dis}}(t) = P_{\text{load}}(t) + P_{\text{BESS,ch}}(t) + P_{\text{EV,ch}}(t) + P_{\text{grid,export}}(t)$$
+
+| Component | Modeled variables | Scope boundary |
+| :--- | :--- | :--- |
+| **Utility grid** | `P_grid_import`, `P_grid_export`, tariffs | Constrained by contracted import and export limits; no physical 220 V connection |
+| **Solar PV** | `P_pv` (kW) | Sole renewable energy source in scope; wind and biomass are excluded |
+| **BESS** | `P_bess_ch`, `P_bess_dis`, capacity, efficiency, `SoC` | Bounded by `SoC_min <= SoC <= SoC_max` and rated charge/discharge power |
+| **Electric vehicle** | `P_ev_ch`, `P_ev_dis`, home connection status | Models primary household vehicle (`EV1`) during home availability windows |
+| **Household loads** | `P_load` (aggregate and appliance circuits) | Divided into non-controllable base loads and controllable or shiftable loads |
+
+---
+
+## Dataset alignment and scope filtering
+
+Three public datasets are used for distinct tasks without concatenating unrelated households into a single profile. Out-of-scope records are removed during preprocessing:
+
+| Dataset | In-scope role | Filtered out-of-scope fields |
+| :--- | :--- | :--- |
+| **Pecan Street (1-min)** | Single-home `Real Power` (`Main Panel`, `Solar`, `HVAC`) for high-frequency telemetry simulation | `Total Harmonic Distortion`, `Phase Angle`, `Apparent Power`; nominal voltage assigned explicitly as a simulator parameter |
+| **OPSD Household Data (15/60-min)** | `residential1`–`residential6` load, appliance, and PV series for supervised ML forecasting | `industrial1`–`industrial3` and `public1`–`public2` commercial/school profiles; `interpolated` flags tracked explicitly |
+| **Energy Community and EV (15-min)** | Single representative prosumer (`Load`, `PV`, `BESS`, `EV1`, tariffs) for EMS dispatch testing | 250-member community P2P aggregation, secondary vehicle (`EV2`), and 84 public `MOBIe` charging stations |
+
+---
+
+## Quickstart on Windows
+
+### Prerequisites
+- Windows 10 or Windows 11 with **Python 3.10+**
+- **MySQL Server 8.x** running locally
+- **Eclipse Mosquitto** MQTT broker running on `localhost:1883`
+
+### Setup and execution (CMD)
+
+```cmd
+:: 1. Clone the repository and enter the project directory
 git clone [https://github.com/](https://github.com/)<your-username>/hems-digital-twin.git
 cd hems-digital-twin
+
+:: 2. Create and activate a Python virtual environment
+python -m venv venv
+venv\Scripts\activate
+
+:: 3. Install dependencies
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 
-# 2. Filter raw datasets to single-household HEMS scope
-python scripts/prepare_in_scope_data.py
+:: 4. Place raw dataset files into data\raw\ and run audit and scope filtering
+python scripts\audit_datasets.py
+python scripts\prepare_in_scope_data.py
 
-# 3. Initialize MySQL schema
-mysql -u root -p < database/schema.sql
+:: 5. Initialize the MySQL database schema
+mysql -u root -p < database\schema.sql
 
-# 4. Run MQTT telemetry simulator, FastAPI backend, and PySide6 GUI
-python src/backend/main.py
-python src/simulator/telemetry_publisher.py
-python src/desktop_app/app.py
+:: 6. Run unit tests for Digital Twin and power balance logic
+python -m unittest discover -s tests -v
+```
